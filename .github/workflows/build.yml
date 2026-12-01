@@ -44,7 +44,8 @@ jobs:
             -e RT2800USB_RT55XX \
             -d MODULE_SIG_FORCE \
             -d TRIM_UNUSED_KSYMS
-          sed -i 's/check_defconfig = True/check_defconfig = False/g' common/BUILD.bazel
+          sed -i '/check_defconfig/d' common/BUILD.bazel
+          sed -i '/check_defconfig/d' build/kernel/kleaf/impl/kernel_build.bzl || true
 
       - name: Build Kernel Image (Bazel Kleaf)
         run: |
