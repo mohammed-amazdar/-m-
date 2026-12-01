@@ -25,8 +25,8 @@ jobs:
 
       - name: Enable CFG80211, MAC80211 & Ralink RT3070 (RT2800USB)
         run: |
-          cd gki-kernel/common
-          ./scripts/config --file arch/arm64/configs/gki_defconfig \
+          cd gki-kernel
+          ./common/scripts/config --file common/arch/arm64/configs/gki_defconfig \
             -e CFG80211 \
             -e CFG80211_WEXT \
             -e MAC80211 \
@@ -44,10 +44,8 @@ jobs:
             -e RT2800USB_RT55XX \
             -d MODULE_SIG_FORCE \
             -d TRIM_UNUSED_KSYMS
-          make ARCH=arm64 LLVM=1 O=out_cfg gki_defconfig
-          make ARCH=arm64 LLVM=1 O=out_cfg savedefconfig
-          cp out_cfg/defconfig arch/arm64/configs/gki_defconfig
-          rm -rf out_cfg
+          tools/bazel run //common:kernel_aarch64_config -- savedefconfig
+          cp out/android14-5.15/common/defconfig common/arch/arm64/configs/gki_defconfig
 
       - name: Build Kernel Image (Bazel Kleaf)
         run: |
