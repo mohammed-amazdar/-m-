@@ -23,14 +23,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 repo unzip zip zstd
 
-      - name: Sync Exact Android13-5.15 Kernel Source
+      - name: Sync Android13-5.15 Kernel Source
         run: |
           mkdir -p gki-kernel && cd gki-kernel
           repo init -u https://android.googlesource.com/kernel/manifest -b common-android13-5.15 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
-          cd common
-          git fetch --depth=1 https://android.googlesource.com/kernel/common 67e07e3a663f || true
-          git checkout 67e07e3a663f || true
 
       - name: Configure RT3070 & Vermagic Match
         run: |
@@ -59,9 +56,8 @@ jobs:
           EOF
 
           python3 -c '
-          p = "common/modules.bzl"
-          s = open(p).read()
-          ins = """COMMON_GKI_MODULES_LIST = [
+          import glob, re
+          mods = """
               "net/mac80211/mac80211.ko",
               "net/wireless/cfg80211.ko",
               "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
@@ -69,8 +65,19 @@ jobs:
               "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
               "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
           """
-          assert "COMMON_GKI_MODULES_LIST = [" in s
-          open(p, "w").write(s.replace("COMMON_GKI_MODULES_LIST = [", ins, 1))
+          patched = False
+          for path in ["common/BUILD.bazel", "common/modules.bzl"]:
+              try:
+                  s = open(path).read()
+                  new_s, n = re.subn(r"(_COMMON_GKI_MODULES_LIST\s*=\s*\[|COMMON_GKI_MODULES_LIST\s*=\s*\[)", r"\1" + mods, s, count=1)
+                  if n > 0:
+                      open(path, "w").write(new_s)
+                      print("Patched:", path)
+                      patched = True
+                      break
+              except FileNotFoundError:
+                  pass
+          assert patched, "Could not find GKI modules list in BUILD.bazel or modules.bzl"
           '
 
       - name: Build RT3070 Modules Only
