@@ -16,6 +16,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 repo unzip zip zstd
+          curl -L https://github.com/bazelbuild/buildtools/releases/download/v7.1.2/buildozer-linux-amd64 -o /usr/local/bin/buildozer
+          sudo chmod +x /usr/local/bin/buildozer
 
       - name: Sync Android14-5.15 GKI Kernel Source
         run: |
@@ -47,24 +49,7 @@ jobs:
           # CONFIG_TRIM_UNUSED_KSYMS is not set
           EOF
 
-          python3 -c '
-          with open("common/BUILD.bazel", "r") as f:
-              content = f.read()
-          extra = """
-              "net/mac80211/mac80211.ko",
-              "net/wireless/cfg80211.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
-          """
-          if "net/rfkill/rfkill.ko" in content:
-              content = content.replace("\"net/rfkill/rfkill.ko\",", "\"net/rfkill/rfkill.ko\"," + extra)
-              content = content.replace("\x27net/rfkill/rfkill.ko\x27,", "\x27net/rfkill/rfkill.ko\x27," + extra)
-          with open("common/BUILD.bazel", "w") as f:
-              f.write(content)
-          '
-          grep -C 3 "rt2800usb.ko" common/BUILD.bazel
+          buildozer 'add module_outs net/mac80211/mac80211.ko net/wireless/cfg80211.ko drivers/net/wireless/ralink/rt2x00/rt2800lib.ko drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko drivers/net/wireless/ralink/rt2x00/rt2800usb.ko' //common:kernel_aarch64
 
       - name: Build Kernel Image (Bazel Kleaf)
         run: |
