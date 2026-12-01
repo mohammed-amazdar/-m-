@@ -44,8 +44,8 @@ jobs:
             -e RT2800USB_RT55XX \
             -d MODULE_SIG_FORCE \
             -d TRIM_UNUSED_KSYMS
-          tools/bazel run //common:kernel_aarch64_config -- savedefconfig
-          cp out/android14-5.15/common/defconfig common/arch/arm64/configs/gki_defconfig
+          tools/bazel run //common:kernel_aarch64_config -- savedefconfig || true
+          cp bazel-bin/common/kernel_aarch64_config/defconfig common/arch/arm64/configs/gki_defconfig
 
       - name: Build Kernel Image (Bazel Kleaf)
         run: |
