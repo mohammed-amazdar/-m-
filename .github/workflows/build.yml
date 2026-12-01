@@ -23,34 +23,35 @@ jobs:
           repo init -u https://android.googlesource.com/kernel/manifest -b common-android14-5.15 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
 
-      - name: Enable CFG80211, MAC80211 & Ralink RT3070 (RT2800USB)
+      - name: Create NetHunter & RT3070 Defconfig Fragment
         run: |
           cd gki-kernel
-          ./common/scripts/config --file common/arch/arm64/configs/gki_defconfig \
-            -e CFG80211 \
-            -e CFG80211_WEXT \
-            -e MAC80211 \
-            -e MAC80211_MESH \
-            -e RFKILL \
-            -e USB_NET_DRIVERS \
-            -e WLAN \
-            -e WLAN_VENDOR_RALINK \
-            -e RT2X00 \
-            -e RT2800USB \
-            -e RT2800USB_RT33XX \
-            -e RT2800USB_RT35XX \
-            -e RT2800USB_RT3573 \
-            -e RT2800USB_RT53XX \
-            -e RT2800USB_RT55XX \
-            -d MODULE_SIG_FORCE \
-            -d TRIM_UNUSED_KSYMS
-          sed -i 's/savedefconfig does not match/savedefconfig ignored/g' build/kernel/kleaf/impl/kernel_config.bzl
-          sed -i 's/diff -u "\${defconfig}" "\${OUT_DIR}\/defconfig"/true/g' build/kernel/kleaf/impl/kernel_config.bzl
+          cat << 'EOF' > common/arch/arm64/configs/nethunter_rt3070.fragment
+          CONFIG_CFG80211=y
+          CONFIG_CFG80211_WEXT=y
+          CONFIG_MAC80211=y
+          CONFIG_MAC80211_MESH=y
+          CONFIG_RFKILL=y
+          CONFIG_USB_NET_DRIVERS=y
+          CONFIG_WLAN=y
+          CONFIG_WLAN_VENDOR_RALINK=y
+          CONFIG_RT2X00=y
+          CONFIG_RT2800USB=y
+          CONFIG_RT2800USB_RT33XX=y
+          CONFIG_RT2800USB_RT35XX=y
+          CONFIG_RT2800USB_RT3573=y
+          CONFIG_RT2800USB_RT53XX=y
+          CONFIG_RT2800USB_RT55XX=y
+          # CONFIG_MODULE_SIG_FORCE is not set
+          # CONFIG_TRIM_UNUSED_KSYMS is not set
+          EOF
 
       - name: Build Kernel Image (Bazel Kleaf)
         run: |
           cd gki-kernel
-          tools/bazel run --lto=thin --notrim //common:kernel_aarch64_dist -- --dist_dir=out/dist
+          tools/bazel run --lto=thin --notrim \
+            --defconfig_fragment=//common:arch/arm64/configs/nethunter_rt3070.fragment \
+            //common:kernel_aarch64_dist -- --dist_dir=out/dist
 
       - name: Package into AnyKernel3
         run: |
