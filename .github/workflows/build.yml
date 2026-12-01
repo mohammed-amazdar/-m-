@@ -32,7 +32,10 @@ jobs:
       - name: Configure RT3070 & Vermagic Match
         run: |
           cd gki-kernel
-          cat << 'EOF' > common/arch/arm64/configs/rt3070.fragment
+          sed -i '/CONFIG_LOCALVERSION/d' common/arch/arm64/configs/gki_defconfig
+          sed -i '/CONFIG_MODULE_SIG/d' common/arch/arm64/configs/gki_defconfig
+          sed -i '/CONFIG_MODVERSIONS/d' common/arch/arm64/configs/gki_defconfig
+          cat << 'EOF' >> common/arch/arm64/configs/gki_defconfig
           CONFIG_CFG80211=m
           CONFIG_CFG80211_WEXT=y
           CONFIG_MAC80211=m
@@ -58,9 +61,7 @@ jobs:
       - name: Build RT3070 Modules Only
         run: |
           cd gki-kernel
-          tools/bazel build --lto=thin \
-            --defconfig_fragment=//common:arch/arm64/configs/rt3070.fragment \
-            //common:kernel_aarch64 //common:kernel_aarch64_modules
+          tools/bazel build --lto=thin //common:kernel_aarch64 //common:kernel_aarch64_modules
 
       - name: Package as Safe Magisk Module
         run: |
