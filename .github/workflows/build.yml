@@ -46,6 +46,7 @@ jobs:
           # CONFIG_MODULE_SIG_FORCE is not set
           # CONFIG_TRIM_UNUSED_KSYMS is not set
           EOF
+          sed -i 's|"net/rfkill/rfkill.ko",|"net/rfkill/rfkill.ko",\n        "net/mac80211/mac80211.ko",\n        "net/wireless/cfg80211.ko",\n        "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",\n        "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",\n        "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",\n        "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",|g' common/BUILD.bazel
 
       - name: Build Kernel Image (Bazel Kleaf)
         run: |
