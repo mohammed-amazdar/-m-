@@ -1,4 +1,4 @@
-herename: Build GKI NetHunter AnyKernel3 (RT3070)
+name: Build GKI NetHunter AnyKernel3 (RT3070)
 
 on:
   workflow_dispatch:
