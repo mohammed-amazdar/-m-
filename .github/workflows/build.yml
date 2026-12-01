@@ -1,4 +1,4 @@
-herename: Build RT3070 Magisk Module (5.15.123-android13-8)
+name: Build RT3070 Magisk Module (5.15.123-android13-8)
 
 on:
   workflow_dispatch:
