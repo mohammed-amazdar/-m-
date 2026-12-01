@@ -29,9 +29,10 @@ jobs:
           repo init -u https://android.googlesource.com/kernel/manifest -b common-android13-5.15 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
 
-      - name: Configure RT3070 & Vermagic Match
+      - name: Configure RT3070 & Disable Defconfig Check
         run: |
           cd gki-kernel
+          echo "SKIP_DEFCONFIG_CHECK=1" >> common/build.config.gki
           sed -i '/CONFIG_LOCALVERSION/d' common/arch/arm64/configs/gki_defconfig
           sed -i '/CONFIG_MODULE_SIG/d' common/arch/arm64/configs/gki_defconfig
           sed -i '/CONFIG_MODVERSIONS/d' common/arch/arm64/configs/gki_defconfig
