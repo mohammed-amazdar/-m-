@@ -1,4 +1,4 @@
-name: Build GKI NetHunter AnyKernel3 (RT3070)
+herename: Build GKI NetHunter AnyKernel3 (RT3070)
 
 on:
   workflow_dispatch:
@@ -16,8 +16,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 repo unzip zip zstd
-          curl -L https://github.com/bazelbuild/buildtools/releases/download/v7.1.2/buildozer-linux-amd64 -o /usr/local/bin/buildozer
-          sudo chmod +x /usr/local/bin/buildozer
 
       - name: Sync Android14-5.15 GKI Kernel Source
         run: |
@@ -49,7 +47,17 @@ jobs:
           # CONFIG_TRIM_UNUSED_KSYMS is not set
           EOF
 
-          buildozer 'add module_outs net/mac80211/mac80211.ko net/wireless/cfg80211.ko drivers/net/wireless/ralink/rt2x00/rt2800lib.ko drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko drivers/net/wireless/ralink/rt2x00/rt2800usb.ko' //common:kernel_aarch64
+          cat << 'EOF' >> common/modules.bzl
+
+          COMMON_GKI_MODULES_LIST += [
+              "net/mac80211/mac80211.ko",
+              "net/wireless/cfg80211.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
+          ]
+          EOF
 
       - name: Build Kernel Image (Bazel Kleaf)
         run: |
