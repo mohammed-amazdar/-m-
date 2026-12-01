@@ -55,42 +55,24 @@ jobs:
           # CONFIG_MODVERSIONS is not set
           EOF
 
-          python3 -c '
-          import glob, re
-          mods = """
-              "net/mac80211/mac80211.ko",
-              "net/wireless/cfg80211.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
-          """
-          patched = False
-          for path in ["common/BUILD.bazel", "common/modules.bzl"]:
-              try:
-                  s = open(path).read()
-                  new_s, n = re.subn(r"(_COMMON_GKI_MODULES_LIST\s*=\s*\[|COMMON_GKI_MODULES_LIST\s*=\s*\[)", r"\1" + mods, s, count=1)
-                  if n > 0:
-                      open(path, "w").write(new_s)
-                      print("Patched:", path)
-                      patched = True
-                      break
-              except FileNotFoundError:
-                  pass
-          assert patched, "Could not find GKI modules list in BUILD.bazel or modules.bzl"
-          '
-
       - name: Build RT3070 Modules Only
         run: |
           cd gki-kernel
-          tools/bazel run --lto=thin --notrim \
+          tools/bazel build --lto=thin --notrim \
             --defconfig_fragment=//common:arch/arm64/configs/rt3070.fragment \
-            //common:kernel_aarch64_dist -- --dist_dir=out/dist
+            //common:kernel_aarch64 //common:kernel_aarch64_modules
 
       - name: Package as Safe Magisk Module
         run: |
           mkdir -p magisk_mod/system/lib/modules
-          cp gki-kernel/out/dist/*.ko magisk_mod/system/lib/modules/
+          for mod in rfkill.ko cfg80211.ko mac80211.ko rt2x00lib.ko rt2x00usb.ko rt2800lib.ko rt2800usb.ko; do
+            found=$(find gki-kernel/bazel-bin -name "$mod" | head -n 1)
+            if [ -n "$found" ]; then
+              cp "$found" magisk_mod/system/lib/modules/
+              echo "Copied: $mod"
+            fi
+          done
+          ls -la magisk_mod/system/lib/modules/
 
           cat << 'EOF' > magisk_mod/module.prop
           id=rt3070_zircon_515
