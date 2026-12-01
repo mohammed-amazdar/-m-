@@ -58,7 +58,7 @@ jobs:
       - name: Build RT3070 Modules Only
         run: |
           cd gki-kernel
-          tools/bazel build --lto=thin --notrim \
+          tools/bazel build --lto=thin \
             --defconfig_fragment=//common:arch/arm64/configs/rt3070.fragment \
             //common:kernel_aarch64 //common:kernel_aarch64_modules
 
