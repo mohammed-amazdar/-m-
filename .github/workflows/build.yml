@@ -1,10 +1,10 @@
-name: Build GKI NetHunter AnyKernel3 (RT3070)
+herename: Build RT3070 Magisk Module (5.15.123-android13-8)
 
 on:
   workflow_dispatch:
 
 jobs:
-  build-kernel:
+  build-modules:
     runs-on: ubuntu-latest
     steps:
       - name: Free Disk Space
@@ -23,16 +23,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 repo unzip zip zstd
 
-      - name: Sync Android14-5.15 GKI Kernel Source
+      - name: Sync Exact Android13-5.15 Kernel Source
         run: |
           mkdir -p gki-kernel && cd gki-kernel
-          repo init -u https://android.googlesource.com/kernel/manifest -b common-android14-5.15 --depth=1
+          repo init -u https://android.googlesource.com/kernel/manifest -b common-android13-5.15 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
+          cd common
+          git fetch --depth=1 https://android.googlesource.com/kernel/common 67e07e3a663f || true
+          git checkout 67e07e3a663f || true
 
-      - name: Create NetHunter & RT3070 Defconfig Fragment
+      - name: Configure RT3070 & Vermagic Match
         run: |
           cd gki-kernel
-          cat << 'EOF' > common/arch/arm64/configs/nethunter_rt3070.fragment
+          cat << 'EOF' > common/arch/arm64/configs/rt3070.fragment
           CONFIG_CFG80211=m
           CONFIG_CFG80211_WEXT=y
           CONFIG_MAC80211=m
@@ -49,8 +52,10 @@ jobs:
           CONFIG_RT2800USB_RT3573=y
           CONFIG_RT2800USB_RT53XX=y
           CONFIG_RT2800USB_RT55XX=y
+          CONFIG_LOCALVERSION="-android13-8-00045-g67e07e3a663f-ab11550397"
+          # CONFIG_LOCALVERSION_AUTO is not set
           # CONFIG_MODULE_SIG_FORCE is not set
-          # CONFIG_TRIM_UNUSED_KSYMS is not set
+          # CONFIG_MODVERSIONS is not set
           EOF
 
           python3 -c '
@@ -68,26 +73,45 @@ jobs:
           open(p, "w").write(s.replace("COMMON_GKI_MODULES_LIST = [", ins, 1))
           '
 
-      - name: Build Kernel Image (Bazel Kleaf)
+      - name: Build RT3070 Modules Only
         run: |
           cd gki-kernel
           tools/bazel run --lto=thin --notrim \
-            --defconfig_fragment=//common:arch/arm64/configs/nethunter_rt3070.fragment \
+            --defconfig_fragment=//common:arch/arm64/configs/rt3070.fragment \
             //common:kernel_aarch64_dist -- --dist_dir=out/dist
 
-      - name: Package into AnyKernel3
+      - name: Package as Safe Magisk Module
         run: |
-          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git
-          cp gki-kernel/out/dist/Image AnyKernel3/
-          mkdir -p AnyKernel3/modules/vendor/lib/modules
-          cp gki-kernel/out/dist/*.ko AnyKernel3/modules/vendor/lib/modules/ || true
-          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
-          sed -i 's/is_slot_device=0/is_slot_device=auto/g' AnyKernel3/anykernel.sh
-          sed -i 's|block=/dev/block/platform/omap/omap_hsmmc.0/by-name/boot;|block=auto;|g' AnyKernel3/anykernel.sh
-          cd AnyKernel3 && zip -r9 ../AnyKernel3-zircon-RT3070.zip * -x .git README.md *placeholder
+          mkdir -p magisk_mod/system/lib/modules
+          cp gki-kernel/out/dist/*.ko magisk_mod/system/lib/modules/
 
-      - name: Upload AnyKernel3 Artifact
+          cat << 'EOF' > magisk_mod/module.prop
+          id=rt3070_zircon_515
+          name=RT3070 Wi-Fi Driver (5.15.123-android13-8)
+          version=v1.0
+          versionCode=1
+          author=Simo
+          description=External Ralink RT3070 USB Wi-Fi modules without touching boot image
+          EOF
+
+          cat << 'EOF' > magisk_mod/service.sh
+          #!/system/bin/sh
+          MODDIR=${0%/*}
+          sleep 15
+          insmod $MODDIR/system/lib/modules/rfkill.ko 2>/dev/null
+          insmod $MODDIR/system/lib/modules/cfg80211.ko 2>/dev/null
+          insmod $MODDIR/system/lib/modules/mac80211.ko 2>/dev/null
+          insmod $MODDIR/system/lib/modules/rt2x00lib.ko 2>/dev/null
+          insmod $MODDIR/system/lib/modules/rt2x00usb.ko 2>/dev/null
+          insmod $MODDIR/system/lib/modules/rt2800lib.ko 2>/dev/null
+          insmod $MODDIR/system/lib/modules/rt2800usb.ko 2>/dev/null
+          EOF
+          chmod +x magisk_mod/service.sh
+
+          cd magisk_mod && zip -r9 ../Magisk-RT3070-5.15.123.zip *
+
+      - name: Upload Magisk Module Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AnyKernel3-zircon-RT3070
-          path: AnyKernel3-zircon-RT3070.zip
+          name: Magisk-RT3070-5.15.123
+          path: Magisk-RT3070-5.15.123.zip
