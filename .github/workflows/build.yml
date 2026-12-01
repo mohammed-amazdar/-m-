@@ -27,17 +27,17 @@ jobs:
         run: |
           cd gki-kernel
           cat << 'EOF' > common/arch/arm64/configs/nethunter_rt3070.fragment
-          CONFIG_CFG80211=y
+          CONFIG_CFG80211=m
           CONFIG_CFG80211_WEXT=y
-          CONFIG_MAC80211=y
+          CONFIG_MAC80211=m
           CONFIG_MAC80211_MESH=y
           CONFIG_RFKILL=m
           CONFIG_CRYPTO_LIB_ARC4=m
           CONFIG_USB_NET_DRIVERS=y
           CONFIG_WLAN=y
           CONFIG_WLAN_VENDOR_RALINK=y
-          CONFIG_RT2X00=y
-          CONFIG_RT2800USB=y
+          CONFIG_RT2X00=m
+          CONFIG_RT2800USB=m
           CONFIG_RT2800USB_RT33XX=y
           CONFIG_RT2800USB_RT35XX=y
           CONFIG_RT2800USB_RT3573=y
@@ -58,6 +58,8 @@ jobs:
         run: |
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git
           cp gki-kernel/out/dist/Image AnyKernel3/
+          mkdir -p AnyKernel3/modules/vendor/lib/modules
+          cp gki-kernel/out/dist/*.ko AnyKernel3/modules/vendor/lib/modules/ || true
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
           sed -i 's/is_slot_device=0/is_slot_device=auto/g' AnyKernel3/anykernel.sh
           sed -i 's|block=/dev/block/platform/omap/omap_hsmmc.0/by-name/boot;|block=auto;|g' AnyKernel3/anykernel.sh
