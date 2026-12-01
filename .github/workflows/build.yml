@@ -17,10 +17,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 repo unzip zip zstd
 
-      - name: Sync Android13-5.15 GKI Kernel Source
+      - name: Sync Android14-5.15 GKI Kernel Source
         run: |
           mkdir -p gki-kernel && cd gki-kernel
-          repo init -u https://android.googlesource.com/kernel/manifest -b common-android13-5.15 --depth=1
+          repo init -u https://android.googlesource.com/kernel/manifest -b common-android14-5.15 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
 
       - name: Enable CFG80211, MAC80211 & Ralink RT3070 (RT2800USB)
@@ -53,7 +53,7 @@ jobs:
       - name: Package into AnyKernel3
         run: |
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git
-          cp gki-kernel/out/android13-5.15/dist/Image AnyKernel3/
+          cp gki-kernel/out/android14-5.15/dist/Image AnyKernel3/
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' AnyKernel3/anykernel.sh
           sed -i 's/is_slot_device=0/is_slot_device=auto/g' AnyKernel3/anykernel.sh
           sed -i 's|block=/dev/block/platform/omap/omap_hsmmc.0/by-name/boot;|block=auto;|g' AnyKernel3/anykernel.sh
