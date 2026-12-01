@@ -53,17 +53,20 @@ jobs:
           # CONFIG_TRIM_UNUSED_KSYMS is not set
           EOF
 
-          cat << 'EOF' >> common/modules.bzl
-
-          COMMON_GKI_MODULES_LIST += [
+          python3 -c '
+          p = "common/modules.bzl"
+          s = open(p).read()
+          ins = """COMMON_GKI_MODULES_LIST = [
               "net/mac80211/mac80211.ko",
               "net/wireless/cfg80211.ko",
               "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
               "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
               "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
               "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
-          ]
-          EOF
+          """
+          assert "COMMON_GKI_MODULES_LIST = [" in s
+          open(p, "w").write(s.replace("COMMON_GKI_MODULES_LIST = [", ins, 1))
+          '
 
       - name: Build Kernel Image (Bazel Kleaf)
         run: |
