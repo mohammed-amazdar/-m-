@@ -44,11 +44,15 @@ jobs:
             -e RT2800USB_RT55XX \
             -d MODULE_SIG_FORCE \
             -d TRIM_UNUSED_KSYMS
+          make ARCH=arm64 LLVM=1 O=out_cfg gki_defconfig
+          make ARCH=arm64 LLVM=1 O=out_cfg savedefconfig
+          cp out_cfg/defconfig arch/arm64/configs/gki_defconfig
+          rm -rf out_cfg
 
       - name: Build Kernel Image (Bazel Kleaf)
         run: |
           cd gki-kernel
-          tools/bazel run --lto=thin //common:kernel_aarch64_dist -- --dist_dir=out/dist
+          tools/bazel run --lto=thin --notrim //common:kernel_aarch64_dist -- --dist_dir=out/dist
 
       - name: Package into AnyKernel3
         run: |
