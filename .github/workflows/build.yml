@@ -29,7 +29,7 @@ jobs:
           repo init -u https://android.googlesource.com/kernel/manifest -b common-android13-5.15 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
 
-      - name: Configure RT3070 & Bypass Module Signing in Makefile
+      - name: Configure RT3070 & Register Exact module_outs
         run: |
           cd gki-kernel
           find common -maxdepth 1 -name "build.config*" -type f -exec sed -i 's/check_defconfig//g' {} +
@@ -58,6 +58,33 @@ jobs:
           # CONFIG_LOCALVERSION_AUTO is not set
           # CONFIG_MODVERSIONS is not set
           EOF
+
+          python3 -c '
+          import re
+          extra_outs = """
+              "net/wireless/cfg80211.ko",
+              "drivers/bluetooth/hci_uart.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
+              "net/nfc/nfc.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
+              "drivers/bluetooth/btqca.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
+              "net/bluetooth/bluetooth.ko",
+              "net/mac80211/mac80211.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
+              "crypto/ecc.ko",
+              "crypto/ecdh_generic.ko",
+              "drivers/bluetooth/btsdio.ko",
+              "net/rfkill/rfkill.ko",
+              "drivers/bluetooth/btbcm.ko",
+              "crypto/cmac.ko",
+          """
+          s = open("common/BUILD.bazel").read()
+          new_s, n = re.subn(r"(module_outs\s*=\s*\[)", r"\1" + extra_outs, s, count=1)
+          assert n > 0, "module_outs not found"
+          open("common/BUILD.bazel", "w").write(new_s)
+          print("Successfully added 16 modules to module_outs")
+          '
 
       - name: Build RT3070 Modules Only
         run: |
