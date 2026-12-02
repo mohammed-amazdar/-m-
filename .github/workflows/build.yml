@@ -22,6 +22,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 repo unzip zip zstd
+          curl -L -o /usr/local/bin/buildozer https://github.com/bazelbuild/buildtools/releases/latest/download/buildozer-linux-amd64
+          sudo chmod +x /usr/local/bin/buildozer
 
       - name: Sync Android13-5.15 Kernel Source
         run: |
@@ -29,7 +31,7 @@ jobs:
           repo init -u https://android.googlesource.com/kernel/manifest -b common-android13-5.15 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
 
-      - name: Configure RT3070 & Register Exact module_outs
+      - name: Configure RT3070 & Add module_outs via Buildozer
         run: |
           cd gki-kernel
           find common -maxdepth 1 -name "build.config*" -type f -exec sed -i 's/check_defconfig//g' {} +
@@ -59,37 +61,23 @@ jobs:
           # CONFIG_MODVERSIONS is not set
           EOF
 
+          buildozer 'add module_outs drivers/bluetooth/hci_uart.ko crypto/cmac.ko net/rfkill/rfkill.ko net/nfc/nfc.ko drivers/net/wireless/ralink/rt2x00/rt2800lib.ko drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko drivers/bluetooth/btsdio.ko net/wireless/cfg80211.ko crypto/ecdh_generic.ko crypto/ecc.ko net/bluetooth/bluetooth.ko net/mac80211/mac80211.ko drivers/bluetooth/btbcm.ko drivers/net/wireless/ralink/rt2x00/rt2800usb.ko drivers/bluetooth/btqca.ko' //common:kernel_aarch64 || true
           python3 -c '
-          import re
-          mods = [
-              "net/wireless/cfg80211.ko",
-              "drivers/bluetooth/hci_uart.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
-              "net/nfc/nfc.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
-              "drivers/bluetooth/btqca.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko",
-              "net/bluetooth/bluetooth.ko",
-              "net/mac80211/mac80211.ko",
-              "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
-              "crypto/ecc.ko",
-              "crypto/ecdh_generic.ko",
-              "drivers/bluetooth/btsdio.ko",
-              "net/rfkill/rfkill.ko",
-              "drivers/bluetooth/btbcm.ko",
-              "crypto/cmac.ko",
-          ]
           s = open("common/BUILD.bazel").read()
-          def add_missing(m):
-              block = m.group(0)
-              missing = [f"    \"{x}\"," for x in mods if f"\"{x}\"" not in block]
-              if not missing:
-                  return block
-              return m.group(1) + "\n" + "\n".join(missing) + block[len(m.group(1)):]
-          new_s, n = re.subn(r"((?:module_outs|_GKI_MODULES_LIST)\s*=\s*\[)([^\]]*\])", add_missing, s)
-          assert n > 0, "No module lists found"
-          open("common/BUILD.bazel", "w").write(new_s)
-          print(f"Updated {n} module lists safely without duplicates")
+          mods = [
+              "drivers/bluetooth/hci_uart.ko", "crypto/cmac.ko", "net/rfkill/rfkill.ko",
+              "net/nfc/nfc.ko", "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko",
+              "drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko", "drivers/bluetooth/btsdio.ko",
+              "net/wireless/cfg80211.ko", "crypto/ecdh_generic.ko", "crypto/ecc.ko",
+              "net/bluetooth/bluetooth.ko", "net/mac80211/mac80211.ko",
+              "drivers/bluetooth/btbcm.ko", "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
+              "drivers/bluetooth/btqca.ko"
+          ]
+          lines = "\n".join(f"        \"{m}\"," for m in mods)
+          if "define_common_kernels(" in s:
+              s = s.replace("define_common_kernels(", f"define_common_kernels(\n    module_outs = [\n{lines}\n    ],", 1)
+          open("common/BUILD.bazel", "w").write(s)
           '
 
       - name: Build RT3070 Modules Only
