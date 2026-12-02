@@ -62,13 +62,11 @@ jobs:
           python3 -c '
           import re
 
-          # 1. Remove define_db845c completely from common/BUILD.bazel so it never conflicts
           b_path = "common/BUILD.bazel"
           b_txt = open(b_path).read()
           b_txt = re.sub(r"define_db845c\s*\([\s\S]*?\n\)", "", b_txt)
           open(b_path, "w").write(b_txt)
 
-          # 2. Append the 16 required modules to common_kernels.bzl
           k_path = "build/kernel/kleaf/common_kernels.bzl"
           k_txt = open(k_path).read()
           mods = [
@@ -84,9 +82,9 @@ jobs:
           lines = "\n".join(f"            \"{m}\"," for m in mods)
           target = "module_outs = module_outs,"
           assert target in k_txt, "module_outs = module_outs not found"
-          k_txt = k_txt.replace(target, f"module_outs = module_outs + [\n{lines}\n        ],", 1)
+          k_txt = k_txt.replace(target, f"module_outs = module_outs + [\n{lines}\n        ],")
           open(k_path, "w").write(k_txt)
-          print("Removed db845c and registered modules cleanly.")
+          print("Registered modules across all kernel_aarch64 targets.")
           '
 
       - name: Build RT3070 Modules Only
