@@ -29,7 +29,7 @@ jobs:
           repo init -u https://android.googlesource.com/kernel/manifest -b common-android13-5.15 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
 
-      - name: Configure RT3070 & Register Modules in Kleaf
+      - name: Configure RT3070 & Remove db845c Conflict
         run: |
           cd gki-kernel
           find common -maxdepth 1 -name "build.config*" -type f -exec sed -i 's/check_defconfig//g' {} +
@@ -60,8 +60,17 @@ jobs:
           EOF
 
           python3 -c '
-          path = "build/kernel/kleaf/common_kernels.bzl"
-          s = open(path).read()
+          import re
+
+          # 1. Remove define_db845c completely from common/BUILD.bazel so it never conflicts
+          b_path = "common/BUILD.bazel"
+          b_txt = open(b_path).read()
+          b_txt = re.sub(r"define_db845c\s*\([\s\S]*?\n\)", "", b_txt)
+          open(b_path, "w").write(b_txt)
+
+          # 2. Append the 16 required modules to common_kernels.bzl
+          k_path = "build/kernel/kleaf/common_kernels.bzl"
+          k_txt = open(k_path).read()
           mods = [
               "drivers/bluetooth/hci_uart.ko", "crypto/cmac.ko", "net/rfkill/rfkill.ko",
               "net/nfc/nfc.ko", "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
@@ -74,10 +83,10 @@ jobs:
           ]
           lines = "\n".join(f"            \"{m}\"," for m in mods)
           target = "module_outs = module_outs,"
-          assert target in s, "module_outs = module_outs not found"
-          s = s.replace(target, f"module_outs = module_outs + [\n{lines}\n        ],", 1)
-          open(path, "w").write(s)
-          print("Successfully appended 16 modules in common_kernels.bzl")
+          assert target in k_txt, "module_outs = module_outs not found"
+          k_txt = k_txt.replace(target, f"module_outs = module_outs + [\n{lines}\n        ],", 1)
+          open(k_path, "w").write(k_txt)
+          print("Removed db845c and registered modules cleanly.")
           '
 
       - name: Build RT3070 Modules Only
