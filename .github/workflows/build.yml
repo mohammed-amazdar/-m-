@@ -29,7 +29,7 @@ jobs:
           repo init -u https://android.googlesource.com/kernel/manifest -b common-android13-5.15 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
 
-      - name: Configure RT3070 & Disable Defconfig Check
+      - name: Configure RT3070 & Disable Signing
         run: |
           cd gki-kernel
           find common -maxdepth 1 -name "build.config*" -type f -exec sed -i 's/check_defconfig//g' {} +
@@ -55,6 +55,8 @@ jobs:
           CONFIG_RT2800USB_RT55XX=y
           CONFIG_LOCALVERSION="-android13-8-00045-g67e07e3a663f-ab11550397"
           # CONFIG_LOCALVERSION_AUTO is not set
+          # CONFIG_MODULE_SIG is not set
+          # CONFIG_MODULE_SIG_ALL is not set
           # CONFIG_MODULE_SIG_FORCE is not set
           # CONFIG_MODVERSIONS is not set
           EOF
