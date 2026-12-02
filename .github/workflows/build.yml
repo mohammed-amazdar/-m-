@@ -22,8 +22,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 repo unzip zip zstd
-          curl -L -o /usr/local/bin/buildozer https://github.com/bazelbuild/buildtools/releases/latest/download/buildozer-linux-amd64
-          sudo chmod +x /usr/local/bin/buildozer
 
       - name: Sync Android13-5.15 Kernel Source
         run: |
@@ -31,7 +29,7 @@ jobs:
           repo init -u https://android.googlesource.com/kernel/manifest -b common-android13-5.15 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
 
-      - name: Configure RT3070 & Add module_outs via Buildozer
+      - name: Configure RT3070 & Register Modules in Kleaf
         run: |
           cd gki-kernel
           find common -maxdepth 1 -name "build.config*" -type f -exec sed -i 's/check_defconfig//g' {} +
@@ -61,9 +59,9 @@ jobs:
           # CONFIG_MODVERSIONS is not set
           EOF
 
-          buildozer 'add module_outs drivers/bluetooth/hci_uart.ko crypto/cmac.ko net/rfkill/rfkill.ko net/nfc/nfc.ko drivers/net/wireless/ralink/rt2x00/rt2800lib.ko drivers/net/wireless/ralink/rt2x00/rt2x00lib.ko drivers/net/wireless/ralink/rt2x00/rt2x00usb.ko drivers/bluetooth/btsdio.ko net/wireless/cfg80211.ko crypto/ecdh_generic.ko crypto/ecc.ko net/bluetooth/bluetooth.ko net/mac80211/mac80211.ko drivers/bluetooth/btbcm.ko drivers/net/wireless/ralink/rt2x00/rt2800usb.ko drivers/bluetooth/btqca.ko' //common:kernel_aarch64 || true
           python3 -c '
-          s = open("common/BUILD.bazel").read()
+          path = "build/kernel/kleaf/common_kernels.bzl"
+          s = open(path).read()
           mods = [
               "drivers/bluetooth/hci_uart.ko", "crypto/cmac.ko", "net/rfkill/rfkill.ko",
               "net/nfc/nfc.ko", "drivers/net/wireless/ralink/rt2x00/rt2800lib.ko",
@@ -74,10 +72,12 @@ jobs:
               "drivers/bluetooth/btbcm.ko", "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
               "drivers/bluetooth/btqca.ko"
           ]
-          lines = "\n".join(f"        \"{m}\"," for m in mods)
-          if "define_common_kernels(" in s:
-              s = s.replace("define_common_kernels(", f"define_common_kernels(\n    module_outs = [\n{lines}\n    ],", 1)
-          open("common/BUILD.bazel", "w").write(s)
+          lines = "\n".join(f"            \"{m}\"," for m in mods)
+          target = "module_outs = module_outs,"
+          assert target in s, "module_outs = module_outs not found"
+          s = s.replace(target, f"module_outs = module_outs + [\n{lines}\n        ],", 1)
+          open(path, "w").write(s)
+          print("Successfully appended 16 modules in common_kernels.bzl")
           '
 
       - name: Build RT3070 Modules Only
