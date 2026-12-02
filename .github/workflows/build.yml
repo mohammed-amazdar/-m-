@@ -32,7 +32,7 @@ jobs:
       - name: Configure RT3070 & Disable Defconfig Check
         run: |
           cd gki-kernel
-          echo "SKIP_DEFCONFIG_CHECK=1" >> common/build.config.gki
+          find common -maxdepth 1 -name "build.config*" -type f -exec sed -i 's/check_defconfig//g' {} +
           sed -i '/CONFIG_LOCALVERSION/d' common/arch/arm64/configs/gki_defconfig
           sed -i '/CONFIG_MODULE_SIG/d' common/arch/arm64/configs/gki_defconfig
           sed -i '/CONFIG_MODVERSIONS/d' common/arch/arm64/configs/gki_defconfig
