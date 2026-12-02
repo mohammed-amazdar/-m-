@@ -61,7 +61,7 @@ jobs:
 
           python3 -c '
           import re
-          extra_outs = """
+          mods = [
               "net/wireless/cfg80211.ko",
               "drivers/bluetooth/hci_uart.ko",
               "drivers/net/wireless/ralink/rt2x00/rt2800usb.ko",
@@ -78,12 +78,18 @@ jobs:
               "net/rfkill/rfkill.ko",
               "drivers/bluetooth/btbcm.ko",
               "crypto/cmac.ko",
-          """
+          ]
           s = open("common/BUILD.bazel").read()
-          new_s, n = re.subn(r"(module_outs\s*=\s*\[)", r"\1" + extra_outs, s, count=1)
-          assert n > 0, "module_outs not found"
+          def add_missing(m):
+              block = m.group(0)
+              missing = [f"    \"{x}\"," for x in mods if f"\"{x}\"" not in block]
+              if not missing:
+                  return block
+              return m.group(1) + "\n" + "\n".join(missing) + block[len(m.group(1)):]
+          new_s, n = re.subn(r"((?:module_outs|_GKI_MODULES_LIST)\s*=\s*\[)([^\]]*\])", add_missing, s)
+          assert n > 0, "No module lists found"
           open("common/BUILD.bazel", "w").write(new_s)
-          print("Successfully added 16 modules to module_outs")
+          print(f"Updated {n} module lists safely without duplicates")
           '
 
       - name: Build RT3070 Modules Only
