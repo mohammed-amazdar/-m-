@@ -84,14 +84,15 @@ jobs:
       - name: Build RT3070 Modules Only
         run: |
           cd gki-kernel
-          tools/bazel build --lto=thin //common:kernel_aarch64 //common:kernel_aarch64_modules
+          tools/bazel build --lto=thin --sandbox_debug //common:kernel_aarch64 //common:kernel_aarch64_modules
 
       - name: Package as Safe Magisk Module
         run: |
           mkdir -p magisk_mod/system/lib/modules
-          echo "Searching for built .ko modules..."
+          echo "=== Dumping all built .ko paths ==="
+          find /home/runner/.cache/bazel gki-kernel -name "*.ko" 2>/dev/null | grep -E "rt2|rfkill|cfg80211|mac80211" || true
           for mod in rfkill.ko cfg80211.ko mac80211.ko rt2x00lib.ko rt2x00usb.ko rt2800lib.ko rt2800usb.ko; do
-            found=$(find /home/runner /root -name "$mod" 2>/dev/null | head -n 1 || true)
+            found=$(find /home/runner/.cache/bazel gki-kernel -name "$mod" -size +1k 2>/dev/null | head -n 1 || true)
             if [ -n "$found" ]; then
               cp "$found" magisk_mod/system/lib/modules/
               echo "Copied: $mod from $found"
@@ -99,13 +100,13 @@ jobs:
               echo "MISSING: $mod"
             fi
           done
-          ls -la magisk_mod/system/lib/modules/
+          ls -lh magisk_mod/system/lib/modules/
 
           cat << 'EOF' > magisk_mod/module.prop
           id=rt3070_zircon_515
           name=RT3070 Wi-Fi Driver (5.15.123-android13-8)
-          version=v1.2
-          versionCode=3
+          version=v1.3
+          versionCode=4
           author=Simo
           description=External Ralink RT3070 USB Wi-Fi modules without touching boot image
           EOF
