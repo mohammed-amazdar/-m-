@@ -89,11 +89,15 @@ jobs:
       - name: Package as Safe Magisk Module
         run: |
           mkdir -p magisk_mod/system/lib/modules
+          echo "Searching for built .ko modules..."
+          find / -name "rt2800usb.ko" 2>/dev/null
           for mod in rfkill.ko cfg80211.ko mac80211.ko rt2x00lib.ko rt2x00usb.ko rt2800lib.ko rt2800usb.ko; do
-            found=$(find gki-kernel/bazel-bin gki-kernel/bazel-out -name "$mod" 2>/dev/null | head -n 1)
+            found=$(find /home/runner /root -name "$mod" 2>/dev/null | head -n 1)
             if [ -n "$found" ]; then
               cp "$found" magisk_mod/system/lib/modules/
-              echo "Copied: $mod"
+              echo "Copied: $mod from $found"
+            else
+              echo "MISSING: $mod"
             fi
           done
           ls -la magisk_mod/system/lib/modules/
@@ -101,8 +105,8 @@ jobs:
           cat << 'EOF' > magisk_mod/module.prop
           id=rt3070_zircon_515
           name=RT3070 Wi-Fi Driver (5.15.123-android13-8)
-          version=v1.0
-          versionCode=1
+          version=v1.1
+          versionCode=2
           author=Simo
           description=External Ralink RT3070 USB Wi-Fi modules without touching boot image
           EOF
@@ -112,8 +116,6 @@ jobs:
           MODDIR=${0%/*}
           sleep 15
           insmod $MODDIR/system/lib/modules/rfkill.ko 2>/dev/null
-          insmod $MODDIR/system/lib/modules/cfg80211.ko 2>/dev/null
-          insmod $MODDIR/system/lib/modules/mac80211.ko 2>/dev/null
           insmod $MODDIR/system/lib/modules/rt2x00lib.ko 2>/dev/null
           insmod $MODDIR/system/lib/modules/rt2x00usb.ko 2>/dev/null
           insmod $MODDIR/system/lib/modules/rt2800lib.ko 2>/dev/null
