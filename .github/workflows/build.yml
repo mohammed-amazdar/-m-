@@ -23,20 +23,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 repo unzip zip zstd
 
-      - name: Sync Android13-5.15 Kernel Source
+      - name: Sync Exact Android13-5.15 Commit (67e07e3a663f)
         run: |
           mkdir -p gki-kernel && cd gki-kernel
           repo init -u https://android.googlesource.com/kernel/manifest -b common-android13-5.15 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
+          cd common
+          git fetch origin 67e07e3a663f --depth=1 || git fetch --unshallow
+          git checkout 67e07e3a663f || true
 
-      - name: Configure RT3070 & Bypass Kleaf Checks
+      - name: Configure RT3070 & Match Exact GKI vermagic
         run: |
           cd gki-kernel
           find common -maxdepth 1 -name "build.config*" -type f -exec sed -i 's/check_defconfig//g' {} +
           sed -i 's/CONFIG_MODULE_SIG_ALL/CONFIG_MODULE_SIG_DISABLED/g' common/Makefile
           sed -i 's/CONFIG_MODULE_SIG/CONFIG_MODULE_SIG_DISABLED/g' common/Makefile
           sed -i '/CONFIG_LOCALVERSION/d' common/arch/arm64/configs/gki_defconfig
-          sed -i '/CONFIG_MODVERSIONS/d' common/arch/arm64/configs/gki_defconfig
           cat << 'EOF' >> common/arch/arm64/configs/gki_defconfig
           CONFIG_CFG80211=m
           CONFIG_CFG80211_WEXT=y
@@ -54,9 +56,11 @@ jobs:
           CONFIG_RT2800USB_RT3573=y
           CONFIG_RT2800USB_RT53XX=y
           CONFIG_RT2800USB_RT55XX=y
+          CONFIG_MODVERSIONS=y
+          CONFIG_ASM_MODVERSIONS=y
+          CONFIG_LTO_CLANG_FULL=y
           CONFIG_LOCALVERSION="-android13-8-00045-g67e07e3a663f-ab11550397"
           # CONFIG_LOCALVERSION_AUTO is not set
-          # CONFIG_MODVERSIONS is not set
           EOF
 
           python3 -c '
@@ -81,21 +85,21 @@ jobs:
                   pass
           '
 
-      - name: Build RT3070 Modules Only
+      - name: Build RT3070 Modules (Full LTO)
         run: |
           cd gki-kernel
-          tools/bazel build --lto=thin --sandbox_debug //common:kernel_aarch64 //common:kernel_aarch64_modules
+          tools/bazel build --lto=full --sandbox_debug //common:kernel_aarch64 //common:kernel_aarch64_modules
 
       - name: Package as Safe Magisk Module
         run: |
           mkdir -p magisk_mod/system/lib/modules
-          echo "=== Dumping all built .ko paths ==="
-          find /home/runner/.cache/bazel gki-kernel -name "*.ko" 2>/dev/null | grep -E "rt2|rfkill|cfg80211|mac80211" || true
-          for mod in rfkill.ko cfg80211.ko mac80211.ko rt2x00lib.ko rt2x00usb.ko rt2800lib.ko rt2800usb.ko; do
-            found=$(find /home/runner/.cache/bazel gki-kernel -name "$mod" -size +1k 2>/dev/null | head -n 1 || true)
+          mkdir -p magisk_mod/system/vendor/firmware
+          curl -sL https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rt2870.bin -o magisk_mod/system/vendor/firmware/rt2870.bin
+          for mod in rfkill.ko rt2x00lib.ko rt2x00usb.ko rt2800lib.ko rt2800usb.ko; do
+            found=$(find -L gki-kernel /home/runner/.cache/bazel -name "$mod" -size +1k 2>/dev/null | head -n 1 || true)
             if [ -n "$found" ]; then
-              cp "$found" magisk_mod/system/lib/modules/
-              echo "Copied: $mod from $found"
+              cp -L "$found" magisk_mod/system/lib/modules/
+              echo "Copied: $mod"
             else
               echo "MISSING: $mod"
             fi
@@ -105,16 +109,17 @@ jobs:
           cat << 'EOF' > magisk_mod/module.prop
           id=rt3070_zircon_515
           name=RT3070 Wi-Fi Driver (5.15.123-android13-8)
-          version=v1.3
-          versionCode=4
+          version=v1.5
+          versionCode=6
           author=Simo
-          description=External Ralink RT3070 USB Wi-Fi modules without touching boot image
+          description=External Ralink RT3070 USB Wi-Fi modules (Full LTO + MODVERSIONS)
           EOF
 
           cat << 'EOF' > magisk_mod/service.sh
           #!/system/bin/sh
           MODDIR=${0%/*}
           sleep 15
+          echo -n "$MODDIR/system/vendor/firmware" > /sys/module/firmware_class/parameters/path
           insmod $MODDIR/system/lib/modules/rfkill.ko 2>/dev/null
           insmod $MODDIR/system/lib/modules/rt2x00lib.ko 2>/dev/null
           insmod $MODDIR/system/lib/modules/rt2x00usb.ko 2>/dev/null
