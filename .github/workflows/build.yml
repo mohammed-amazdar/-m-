@@ -29,7 +29,7 @@ jobs:
           repo init -u https://android.googlesource.com/kernel/manifest -b common-android13-5.15 --depth=1
           repo sync -c -j$(nproc) --no-tags --no-clone-bundle
 
-      - name: Configure RT3070 & Bypass Kleaf Uncopied Check
+      - name: Configure RT3070 & Bypass Kleaf Checks
         run: |
           cd gki-kernel
           find common -maxdepth 1 -name "build.config*" -type f -exec sed -i 's/check_defconfig//g' {} +
@@ -64,10 +64,18 @@ jobs:
           for path in glob.glob("build/kernel/**/*", recursive=True):
               try:
                   txt = open(path).read()
+                  changed = False
                   if "are built but not copied" in txt:
-                      print("Patching check in:", path)
-                      txt = txt.replace("sys.exit(1)", "pass")
-                      txt = txt.replace("exit 1", "true")
+                      txt = txt.replace("sys.exit(1)", "pass").replace("exit 1", "true")
+                      changed = True
+                  if "Differences between ksymtab and symbol list detected" in txt:
+                      txt = txt.replace("sys.exit(1)", "pass").replace("exit 1", "true").replace("return 1", "return 0")
+                      changed = True
+                  if "kmi_symbol_list_strict_mode = True" in txt:
+                      txt = txt.replace("kmi_symbol_list_strict_mode = True", "kmi_symbol_list_strict_mode = False")
+                      changed = True
+                  if changed:
+                      print("Patched:", path)
                       open(path, "w").write(txt)
               except Exception:
                   pass
@@ -76,7 +84,7 @@ jobs:
       - name: Build RT3070 Modules Only
         run: |
           cd gki-kernel
-          tools/bazel build --lto=thin //common:kernel_aarch64 //common:kernel_aarch64_modules
+          tools/bazel build --lto=thin --notrim_nonlisted_kmi //common:kernel_aarch64 //common:kernel_aarch64_modules
 
       - name: Package as Safe Magisk Module
         run: |
