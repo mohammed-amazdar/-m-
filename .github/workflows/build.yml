@@ -1,137 +1,85 @@
-name: Build RT3070 Magisk Module (5.15.123-android13-8)
+name: Build Vayu Kernel (AnyKernel3)
 
 on:
   workflow_dispatch:
+    inputs:
+      defconfig:
+        description: "Kernel defconfig name"
+        required: true
+        default: "vayu_user_defconfig"
+      enable_rt3070:
+        description: "Enable mac80211 & rt2800usb (true/false)"
+        required: true
+        default: "true"
 
 jobs:
-  build-modules:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: Free Disk Space
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: false
-          android: true
-          dotnet: true
-          haskell: true
-          large-packages: false
-          docker-images: false
-          swap-storage: false
-
-      - name: Install Dependencies
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex git libssl-dev libncurses5-dev lz4 python3 repo unzip zip zstd
+          sudo apt-get install -y bc bison flex libssl-dev make ccache zip curl git python3
 
-      - name: Sync Exact Android13-5.15 Commit (67e07e3a663f)
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          path: kernel_src
+
+      - name: Checkout AnyKernel3
+        uses: actions/checkout@v4
+        with:
+          repository: osm0sis/AnyKernel3
+          path: AnyKernel3
+
+      - name: Setup Clang toolchain
         run: |
-          mkdir -p gki-kernel && cd gki-kernel
-          repo init -u https://android.googlesource.com/kernel/manifest -b common-android13-5.15 --depth=1
-          repo sync -c -j$(nproc) --no-tags --no-clone-bundle
-          cd common
-          git fetch origin 67e07e3a663f --depth=1 || git fetch --unshallow
-          git checkout 67e07e3a663f || true
+          mkdir -p "$HOME/tc"
+          curl -sSL "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-r498229b.tar.gz" -o /tmp/clang.tar.gz || true
+          mkdir -p "$HOME/tc/clang"
+          tar -xzf /tmp/clang.tar.gz -C "$HOME/tc/clang" 2>/dev/null || true
 
-      - name: Configure RT3070 & Match Exact GKI vermagic
+      - name: Configure kernel & optional RT3070 flags
+        working-directory: kernel_src
         run: |
-          cd gki-kernel
-          find common -maxdepth 1 -name "build.config*" -type f -exec sed -i 's/check_defconfig//g' {} +
-          sed -i 's/CONFIG_MODULE_SIG_ALL/CONFIG_MODULE_SIG_DISABLED/g' common/Makefile
-          sed -i 's/CONFIG_MODULE_SIG/CONFIG_MODULE_SIG_DISABLED/g' common/Makefile
-          sed -i '/CONFIG_LOCALVERSION/d' common/arch/arm64/configs/gki_defconfig
-          cat << 'EOF' >> common/arch/arm64/configs/gki_defconfig
-          CONFIG_CFG80211=m
-          CONFIG_CFG80211_WEXT=y
-          CONFIG_MAC80211=m
-          CONFIG_MAC80211_MESH=y
-          CONFIG_RFKILL=m
-          CONFIG_CRYPTO_LIB_ARC4=m
-          CONFIG_USB_NET_DRIVERS=y
-          CONFIG_WLAN=y
-          CONFIG_WLAN_VENDOR_RALINK=y
-          CONFIG_RT2X00=m
-          CONFIG_RT2800USB=m
-          CONFIG_RT2800USB_RT33XX=y
-          CONFIG_RT2800USB_RT35XX=y
-          CONFIG_RT2800USB_RT3573=y
-          CONFIG_RT2800USB_RT53XX=y
-          CONFIG_RT2800USB_RT55XX=y
-          CONFIG_MODVERSIONS=y
-          CONFIG_ASM_MODVERSIONS=y
-          CONFIG_LTO_CLANG_FULL=y
-          CONFIG_LOCALVERSION="-android13-8-00045-g67e07e3a663f-ab11550397"
-          # CONFIG_LOCALVERSION_AUTO is not set
-          EOF
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export PATH="$HOME/tc/clang/bin:/usr/bin:$PATH"
 
-          python3 -c '
-          import glob
-          for path in glob.glob("build/kernel/**/*", recursive=True):
-              try:
-                  txt = open(path).read()
-                  changed = False
-                  if "are built but not copied" in txt:
-                      txt = txt.replace("sys.exit(1)", "pass").replace("exit 1", "true")
-                      changed = True
-                  if "Differences between ksymtab and symbol list detected" in txt:
-                      txt = txt.replace("sys.exit(1)", "pass").replace("exit 1", "true").replace("return 1", "return 0")
-                      changed = True
-                  if "kmi_symbol_list_strict_mode = True" in txt:
-                      txt = txt.replace("kmi_symbol_list_strict_mode = True", "kmi_symbol_list_strict_mode = False")
-                      changed = True
-                  if changed:
-                      print("Patched:", path)
-                      open(path, "w").write(txt)
-              except Exception:
-                  pass
-          '
+          make O=out CC=clang LLVM=1 LLVM_IAS=1 "${{ inputs.defconfig }}"
 
-      - name: Build RT3070 Modules (Full LTO)
+          if [ "${{ inputs.enable_rt3070 }}" = "true" ]; then
+            ./scripts/config --file out/.config \
+              -e CFG80211 \
+              -e MAC80211 \
+              -e MAC80211_MESH \
+              -e RT2X00 \
+              -e RT2X00_LIB_USB \
+              -e RT2800USB \
+              -e RT2800USB_RT33XX \
+              -e RT2800USB_RT53XX
+            make O=out CC=clang LLVM=1 LLVM_IAS=1 olddefconfig
+          fi
+
+      - name: Compile kernel image
+        working-directory: kernel_src
         run: |
-          cd gki-kernel
-          tools/bazel build --lto=full --sandbox_debug //common:kernel_aarch64 //common:kernel_aarch64_modules
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export PATH="$HOME/tc/clang/bin:/usr/bin:$PATH"
+          export CROSS_COMPILE=aarch64-linux-gnu-
+          export CROSS_COMPILE_ARM32=arm-linux-gnueabi-
 
-      - name: Package as Safe Magisk Module
+          make -j"$(nproc)" O=out CC=clang LLVM=1 LLVM_IAS=1 Image.gz-dtb
+
+      - name: Package AnyKernel3 zip
         run: |
-          mkdir -p magisk_mod/system/lib/modules
-          mkdir -p magisk_mod/system/vendor/firmware
-          curl -sL https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rt2870.bin -o magisk_mod/system/vendor/firmware/rt2870.bin
-          for mod in rfkill.ko rt2x00lib.ko rt2x00usb.ko rt2800lib.ko rt2800usb.ko; do
-            found=$(find -L gki-kernel /home/runner/.cache/bazel -name "$mod" -size +1k 2>/dev/null | head -n 1 || true)
-            if [ -n "$found" ]; then
-              cp -L "$found" magisk_mod/system/lib/modules/
-              echo "Copied: $mod"
-            else
-              echo "MISSING: $mod"
-            fi
-          done
-          ls -lh magisk_mod/system/lib/modules/
+          cp kernel_src/out/arch/arm64/boot/Image.gz-dtb AnyKernel3/
+          cd AnyKernel3
+          zip -r9 "../Vayu-NetHunter-AnyKernel3.zip" . -x '*.git*'
 
-          cat << 'EOF' > magisk_mod/module.prop
-          id=rt3070_zircon_515
-          name=RT3070 Wi-Fi Driver (5.15.123-android13-8)
-          version=v1.5
-          versionCode=6
-          author=Simo
-          description=External Ralink RT3070 USB Wi-Fi modules (Full LTO + MODVERSIONS)
-          EOF
-
-          cat << 'EOF' > magisk_mod/service.sh
-          #!/system/bin/sh
-          MODDIR=${0%/*}
-          sleep 15
-          echo -n "$MODDIR/system/vendor/firmware" > /sys/module/firmware_class/parameters/path
-          insmod $MODDIR/system/lib/modules/rfkill.ko 2>/dev/null
-          insmod $MODDIR/system/lib/modules/rt2x00lib.ko 2>/dev/null
-          insmod $MODDIR/system/lib/modules/rt2x00usb.ko 2>/dev/null
-          insmod $MODDIR/system/lib/modules/rt2800lib.ko 2>/dev/null
-          insmod $MODDIR/system/lib/modules/rt2800usb.ko 2>/dev/null
-          EOF
-          chmod +x magisk_mod/service.sh
-
-          cd magisk_mod && zip -r9 ../Magisk-RT3070-5.15.123.zip *
-
-      - name: Upload Magisk Module Artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Magisk-RT3070-5.15.123
-          path: Magisk-RT3070-5.15.123.zip
+          name: vayu-anykernel3
+          path: Vayu-NetHunter-AnyKernel3.zip
